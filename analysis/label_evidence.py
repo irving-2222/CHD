@@ -110,23 +110,23 @@ def main():
         m = s[:, 2] == flag
         print(f"    {name} (n={m.sum()}): median gap {np.median(g[m]):.1f}, mean {g[m].mean():.1f}")
 
-    # --- 3. test-retest noise: consecutive exams the sonographer called unchanged
-    same = []
+    # --- 3. longitudinal comparison: how often is a change put into words? -----
+    # NB: "与前相仿" is almost always the template line "余探查情况与前相仿" ("remaining
+    # findings similar to before"), i.e. NOT a judgement that EF is unchanged.
+    change_words = r"较前|好转|加重|改善|恶化|恢复"
+    pairs = []
     for v in groups.values():
         v.sort(key=lambda p: exam_date(p["基本信息"]["申请日期"]))
         for a, b in zip(v, v[1:]):
-            ea, eb, la = field(a, "射血"), field(b, "射血"), field(a, "左室舒张末期内径")
-            if None in (ea, eb, la) or ea > 100 or eb > 100:
+            ea, eb = field(a, "射血"), field(b, "射血")
+            if None in (ea, eb) or ea > 100 or eb > 100:
                 continue
-            if "相仿" in text(b):
-                same.append((eb - ea, la, age_years(a["基本信息"].get("年龄"))))
-    s = np.array(same)
-    print(f"\n[test-retest] consecutive pairs whose later report says '与前相仿': n={len(s)}")
-    print(f"  dEF p5/p25/p50/p75/p95: {np.percentile(s[:, 0], [5, 25, 50, 75, 95]).round(1)}; "
-          f"|dEF|>=5: {(abs(s[:, 0]) >= 5).sum()}, >=10: {(abs(s[:, 0]) >= 10).sum()}")
-    for lo, hi in [(0, 3), (3, 10), (10, 20)]:
-        m = (s[:, 2] >= lo) & (s[:, 2] < hi)
-        print(f"  age {lo}-{hi}y n={m.sum()}: median|dEF|={np.median(abs(s[m, 0])):.1f}, p90={np.percentile(abs(s[m, 0]), 90):.1f}")
+            pairs.append((eb - ea, "比较" in text(b), bool(re.search(change_words, text(b)))))
+    s = np.array(pairs, dtype=float)
+    print(f"\n[longitudinal] consecutive exam pairs: n={len(s)}; later report compares with prior ('比较'): {int(s[:, 1].sum())}")
+    for lo, hi in [(0, 3), (3, 6), (6, 10), (10, 100)]:
+        m = (abs(s[:, 0]) >= lo) & (abs(s[:, 0]) < hi) & (s[:, 1] == 1)
+        print(f"  |dEF| {lo}-{hi}: n={m.sum()}, explicit change wording ({change_words}) in {s[m, 2].mean():.2f}")
 
     # --- 4. analytic error propagation: 1 mm caliper error in LVIDs ----------
     print("\n[error propagation] dEF caused by +1 mm on LVIDs (FS fixed at 25%)")
@@ -134,6 +134,61 @@ def main():
         ds = 0.75 * dd
         ef = lambda x: (teichholz_ml(dd) - teichholz_ml(x)) / teichholz_ml(dd) * 100
         print(f"  LVIDd={dd} mm: EF={ef(ds):.1f}%, dEF={ef(ds + 1) - ef(ds):.1f} points")
+
+
+    # --- 5. clinicians' implicit age-dependent norm for "LV enlarged" ---------
+    X, y = [], []
+    for p in d:
+        dd, a = field(p, "左室舒张末期内径"), age_years(p["基本信息"].get("年龄"))
+        if dd is None:
+            continue
+        imp = " ".join(p.get("超声提示") or [])
+        X.append((dd, np.log(a + 0.5)))
+        y.append(bool(re.search(r"左室[^,，。;；]{0,4}增大|左心增大|全心增大|左房、左室[^,，。]{0,6}增大", imp)))
+    w = logistic(np.array(X), np.array(y, dtype=float))
+    print(f"\n[implicit norm] logit(P('LV enlarged' in impression)) = {w[0]:.2f} + {w[1]:.3f}*LVIDd + {w[2]:.2f}*log(age+0.5); n={len(y)}")
+    for a in [0.5, 2, 6, 10, 14]:
+        print(f"  age {a:>4}y: 50% threshold LVIDd = {-(w[0] + w[2] * np.log(a + 0.5)) / w[1]:.1f} mm")
+    print("  (adult ASE upper limits are ~52-58 mm; an adult cutoff would miss most of these)")
+
+    # --- 6. similar-case retrieval on measurements: disease, age, or same child?
+    feats = ["左室舒张末期内径", "左室收缩末期内径", "左房内径", "主动脉根部内径", "室间隔", "舒张末期左室后壁",
+             "主肺动脉内径", "射血", "二尖瓣E峰", "二尖瓣A峰", "主动脉流速", "肺动脉流速"]
+    groups_dx = [("DCM", "扩张性心肌病|充血性"), ("myocarditis", "心肌炎"), ("renal", "肾|尿毒症"), ("LVNC", "致密化"),
+                 ("dystrophy", "肌营养不良"), ("kawasaki", "川崎|冠状动脉"), ("CHD", "缺损|法洛|导管未闭|缩窄|术后")]
+    Z, ages, lab, who = [], [], [], []
+    for p in d:
+        b = p["基本信息"]
+        v = [field(p, f) for f in feats]
+        g = next((g for g, pat in groups_dx if re.search(pat, b.get("临床诊断") or "")), None)
+        if None in v or g is None or v[7] > 100:
+            continue
+        Z.append(v); ages.append(age_years(b.get("年龄"))); lab.append(g); who.append(pid(p))
+    Z, ages, lab = np.array(Z), np.array(ages), np.array(lab)
+    chance = sum((lab == l).mean() ** 2 for l in set(lab))
+    A = np.c_[np.ones(len(ages)), np.log(ages + 0.5), np.log(ages + 0.5) ** 2]
+    print(f"\n[retrieval] 1-NN on {len(feats)} measurements, n={len(Z)} reports with an etiology group (chance same-etiology {chance:.2f})")
+    for name, M in [("raw", Z), ("age-residualized", Z - A @ np.linalg.lstsq(A, Z, rcond=None)[0])]:
+        M = (M - M.mean(0)) / M.std(0)
+        D = ((M[:, None] - M[None]) ** 2).sum(-1)
+        np.fill_diagonal(D, np.inf)
+        same_child = np.mean([who[int(np.argmin(D[i]))] == who[i] for i in range(len(M))])
+        hit, dage = [], []
+        for i in range(len(M)):
+            j = next(j for j in np.argsort(D[i]) if who[j] != who[i])
+            hit.append(lab[j] == lab[i]); dage.append(abs(ages[j] - ages[i]))
+        print(f"  {name}: top-1 is the same child {same_child:.2f}; other-child top-1 same etiology {np.mean(hit):.2f}; "
+              f"median |d age| {np.median(dage):.1f}y (random pairs {np.median(abs(ages[:, None] - ages[None])):.1f}y)")
+
+
+def logistic(X, y, iters=50):
+    X = np.c_[np.ones(len(X)), X]
+    w = np.zeros(X.shape[1])
+    for _ in range(iters):
+        p = 1 / (1 + np.exp(-X @ w))
+        H = X.T @ (X * (p * (1 - p))[:, None]) + 1e-6 * np.eye(len(w))
+        w += np.linalg.solve(H, X.T @ (y - p))
+    return w
 
 
 if __name__ == "__main__":
