@@ -181,6 +181,23 @@ def main():
               f"median |d age| {np.median(dage):.1f}y (random pairs {np.median(abs(ages[:, None] - ages[None])):.1f}y)")
 
 
+    # --- 7. variogram: does EF change grow with the interval between exams? ---
+    pr = []
+    for v in groups.values():
+        v = [q for q in v if field(q, "射血") and field(q, "射血") < 100]
+        for i in range(len(v)):
+            for j in range(i + 1, len(v)):
+                h = abs((exam_date(v[j]["基本信息"]["申请日期"]) - exam_date(v[i]["基本信息"]["申请日期"])).days)
+                pr.append((h, field(v[j], "射血") - field(v[i], "射血")))
+    pr = np.array(pr, dtype=float)
+    print(f"\n[variogram] all within-patient exam pairs: n={len(pr)}; semivariance = 0.5*mean(dEF^2)")
+    for lo, hi in [(0, 4), (4, 8), (8, 15), (15, 30), (30, 60), (60, 120), (120, 365), (365, 2000)]:
+        m = (pr[:, 0] >= lo) & (pr[:, 0] < hi)
+        g = 0.5 * np.mean(pr[m, 1] ** 2)
+        print(f"  {lo:>4}-{hi:<4} d: n={m.sum():4d}, semivariance {g:5.1f} (SD of dEF {np.sqrt(2 * g):.1f})")
+    m = pr[:, 0] < 4
+    print(f"  nugget (0-4 d) -> per-exam measurement SD ~ {np.sqrt(0.5 * np.mean(pr[m, 1] ** 2)):.1f} EF points (upper bound: real change in 0-4 d is included)")
+
 def logistic(X, y, iters=50):
     X = np.c_[np.ones(len(X)), X]
     w = np.zeros(X.shape[1])
