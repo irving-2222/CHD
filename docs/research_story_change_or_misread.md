@@ -1,6 +1,6 @@
 # 旧方案：是孩子变了，还是 Agent 又看错了？
 
-> **当前主方案是 `research_story_self_evolving.md`。**
+> **当前主方案是 `research_plan.md`。**
 >
 > 日期：2026-12-22。**取代** `research_story_three_contributions.md` 的核心问题、贡献二和贡献三。
 > 那份文档的数据规模、影像要求、EF 波动、查新表仍然有效。

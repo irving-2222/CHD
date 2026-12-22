@@ -1,5 +1,5 @@
 """Can a follow-up harness get better with use when nobody tells it what was right?
-See docs/research_story_self_evolving.md.
+See docs/research_plan.md.
 
 Real: cohort A finding sequences and exam order. Simulated: the reader. The harness has VIEWS x WAYS ways of
 reading (view x tool/prompt); each has its own sensitivity/specificity for every finding x condition. Ways that

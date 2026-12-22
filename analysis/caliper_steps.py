@@ -1,5 +1,5 @@
 """Find the doctor's calipers on an M-mode still and say at which step another reading went wrong.
-See docs/research_story_self_evolving.md. Needs pydicom. Prints measurements only, no patient details.
+See docs/research_plan.md. Needs pydicom. Prints measurements only, no patient details.
 
 The step label comes from geometry and replay, not from a language model's opinion:
   1 image   the reading used another image than the doctor
