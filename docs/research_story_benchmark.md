@@ -1,5 +1,7 @@
 # 研究思路（五）：心超 Agent 写的每句话，是看到的还是猜的？
 
+> **2026-12-22 更新**：主问题新意不足，已改为 `research_story_three_contributions.md`。本文的数据、标注、脱敏与开源部分仍然适用。
+
 > 儿童心超 benchmark + 一个用 pi 搭的极简 harness。日期：2026-12-22。
 > 文本数字由 `python3 analysis/benchmark_blind_baseline.py` 复现（正则统计，未经医生核对）。
 
