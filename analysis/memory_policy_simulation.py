@@ -119,6 +119,8 @@ def run(policy, acc, believed=None, rho=0.5, bias=0.0, plant=True, reps=200, see
                     L = L + np.where(y, llr, -llr)
                 else:
                     p = expit(L)
+                    if "last report only" in policy:      # ablation: no state carried beyond the previous conclusion
+                        p = np.where(y0, believed, 1 - believed)
                     L = logit(np.clip(p * stay + (1 - p) * onset, 1e-6, 1 - 1e-6))
                     expect = L > 0
                     L = L + np.where(o, llr, -llr)
@@ -151,7 +153,8 @@ def run(policy, acc, believed=None, rho=0.5, bias=0.0, plant=True, reps=200, see
 POLICIES = ["no history", "no history, 3 looks", "copy previous report", "on conflict, follow history half the time",
             "count repeated statements", "no history + base rate, 3 looks", "filter, one rate for all",
             "filter, one rate for all + re-look", "filter by type", "filter by type + re-look",
-            "filter by type + re-look, repeats counted", "filter by type + re-look, cautious"]
+            "filter by type + re-look, repeats counted", "filter by type + re-look, cautious",
+            "last report only, by type + re-look", "last report only, by type + re-look, cautious"]
 OURS = "filter by type + re-look, cautious"
 avg = lambda d: np.mean(list(d.values()))
 
